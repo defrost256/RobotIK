@@ -1,0 +1,8 @@
+{
+	"BuildId": "37670630",
+	"Modules": 
+	{
+		"KucseRobot": "UnrealEditor-KucseRobot.dll",
+		"RtdeClient": "UnrealEditor-RtdeClient.dll"
+	}
+}
