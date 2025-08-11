@@ -6,7 +6,7 @@
 #include "HAL/Runnable.h"
 #include "UObject/NoExportTypes.h"
 
-//#include "Windows/AllowWindowsPlatformAtomics.h"
+#include "Windows/AllowWindowsPlatformAtomics.h"
 //#pragma push_macro("check")
 //#undef check
 #include "RtdeClient/RtdeClient.h"
@@ -15,7 +15,7 @@
 //PRAGMA_PUSH_PLATFORM_DEFAULT_PACKING
 //PRAGMA_POP_PLATFORM_DEFAULT_PACKING
 //#pragma pop_macro("check")
-//#include "Windows/HideWindowsPlatformAtomics.h"
+#include "Windows/HideWindowsPlatformAtomics.h"
 
 enum RobotRunState {
 	Running,
@@ -50,7 +50,7 @@ public:
 	int rtdePort = 50002;
 	int sendFPS = 120;
 	bool verbose = true;
-	RobotMoveMode moveMode = RobotMoveMode::PoseJ;
+	RobotMoveMode moveMode = RobotMoveMode::SpeedL;
 	double baseSpeed = 1.05;
 
 public:
@@ -58,7 +58,7 @@ public:
 	FTransform GetActualPose();
 	void SetTargetPose(const FTransform& newPose);
 	bool ConnectRTDE();
-	static void DisconnectRTDE();
+	void DisconnectRTDE();
 
 public:
 
@@ -108,7 +108,7 @@ private:
 
 	static urcl::vector6d_t TransformToPose(const FTransform& transform)
 	{
-		urcl::vector6d_t pose(6);
+		urcl::vector6d_t pose{0,0,0,0,0,0};
 		pose[0] = transform.GetLocation().X;
 		pose[1] = transform.GetLocation().Y;
 		pose[2] = transform.GetLocation().Z;

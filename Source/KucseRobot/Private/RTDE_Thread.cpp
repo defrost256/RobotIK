@@ -30,14 +30,13 @@ bool URTDE_Thread::ConnectRTDE()
 	urConfig.servoj_gain = 2000; // Proportional gain for arm joints following target position, range [100,2000]
 	urConfig.servoj_lookahead_time = 0.03; // Time [S], range [0.03,0.2] smoothens the trajectory with this lookahead time
 	//Disconnect from rtde client
-	if(robotControl != nullptr) {
-		DisconnectRTDE();
-	}
-	bool success = false;
 	try
 	{
-		notifier = RTDE_Notifier();
-		robotControl = TSharedPtr<urcl::UrDriver>(new urcl::UrDriver(urConfig ));
+		if (!robotControl.IsValid()) 
+		{
+			notifier = RTDE_Notifier();
+			robotControl = TSharedPtr<urcl::UrDriver>(new urcl::UrDriver(urConfig));
+		}
 	}
 	catch (const std::logic_error& ex)
 	{
@@ -74,6 +73,9 @@ void URTDE_Thread::DisconnectRTDE()
 	UE_LOG(LogRobotIK, Log, TEXT("Cleaning up RTDE interfaces"));
 	try {
 		//Try to disconnect RTDE interfaces
+		if (robotControl.IsValid() && robotControl->isReverseInterfaceConnected()) {
+			robotControl->stopControl();
+		}
 		UE_LOG(LogRobotIK, Log, TEXT("RTDE Control and Receive interfaces disconnected."));
 	}
 	catch (...) {
@@ -83,7 +85,7 @@ void URTDE_Thread::DisconnectRTDE()
 
 bool URTDE_Thread::Init()
 {
-	ConnectRTDE();
+	return ConnectRTDE();
 }
 
 uint32 URTDE_Thread::Run()
@@ -93,8 +95,8 @@ uint32 URTDE_Thread::Run()
 		UE_LOG(LogRobotIK, Error, TEXT("Failed to start Robot communication"));
 		return 1;
 	}
-	urcl::vector6d_t targetPoseVec(6, 0.0);
-	urcl::vector6d_t actualPoseVec(6, 0.0);
+	urcl::vector6d_t targetPoseVec{0,0,0,0,0,0};
+	urcl::vector6d_t actualPoseVec{0,0,0,0,0,0};
 	while (!stopRequested) {
 		{
 			FScopeLock lock(&poseMutex);
@@ -109,14 +111,16 @@ uint32 URTDE_Thread::Run()
 				double deltaP = FVector::Distance(actualPose.GetLocation(), targetPose.GetLocation());
 				switch (moveMode) {
 				case RobotMoveMode::SpeedJ:
-					success = robotControl->writeJointCommand(targetPoseVec)
+					success = robotControl->writeJointCommand(targetPoseVec, urcl::comm::ControlMode::MODE_SPEEDJ);
 					break;
-				case RobotMoveMode::ServoC:
-					//success = robotControl->servoC(targetPoseVec, baseSpeed, 1.4, 0.02);
+				case RobotMoveMode::ServoJ:
+					success = robotControl->writeJointCommand(targetPoseVec, urcl::comm::ControlMode::MODE_SERVOJ);
 					break;
-				case RobotMoveMode::ServoL:
-					double time = deltaP / baseSpeed;
-					//success = robotControl->servoL(targetPoseVec, baseSpeed, 1.4, time, 0.2, 100);
+				case RobotMoveMode::SpeedL:
+					success = robotControl->writeJointCommand(targetPoseVec, urcl::comm::ControlMode::MODE_SPEEDL);
+					break;
+				case RobotMoveMode::PoseJ:
+					success = robotControl->writeJointCommand(targetPoseVec, urcl::comm::ControlMode::MODE_POSE);
 					break;
 				}
 				if(!success) {
@@ -137,22 +141,14 @@ void URTDE_Thread::Stop()
 void URTDE_Thread::Exit()
 {
 	UE_LOG(LogRobotIK, Log, TEXT("Stopping RTDE UE thread, please call URTDE_Thread::DisconnectRTDE() to clean up"));
-	/*try {
-		if (rtdeReceive && rtdeReceive->isConnected()) {
-			rtdeReceive->disconnect();
-			//delete rtdeReceive;
-		}
-		if (robotControl && robotControl->isConnected()) {
-			robotControl->servoStop();
-			robotControl->stopJ();
-			robotControl->stopL();
-			robotControl->disconnect();
-			//delete robotControl;
+	try {
+		if (robotControl.IsValid() && robotControl->isReverseInterfaceConnected()) {
+			robotControl->stopControl();
 		}
 		UE_LOG(LogRobotIK, Log, TEXT("RTDE Control and Receive interfaces disconnected."));
 	} catch (...) {
 		UE_LOG(LogRobotIK, Error, TEXT("Error during RTDE cleanup"));
-	}*/
+	}
 	isRunning = false;
 }
 
@@ -170,7 +166,7 @@ void URTDE_Thread::CheckRobotVersion()
 		<< "Current Mode: " << ANSI_TO_TCHAR(urcl::robotModeString(mode).c_str()) << "\n"
 		<< "Robot State: " << (modeData ? ANSI_TO_TCHAR(modeData->toString().c_str()) : TEXT("Undefined")) << "\n"
 		<< "Robot Configuration: " << (confData ? ANSI_TO_TCHAR(confData->toString().c_str()) : TEXT("Undefined")) << "\n";
-	UE_LOG(LogRobotIK, Log, TEXT("%s"), *versionInfo.ToString());
+	UE_LOG(LogRobotIK, Log, TEXT("%s"), versionInfo.ToString());
 }
 
 void URTDE_Thread::UpdateRobotStatus()

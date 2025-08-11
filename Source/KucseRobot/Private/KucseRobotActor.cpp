@@ -44,7 +44,7 @@ void AKucseRobotActor::Disconnect()
 {
 	if(isConnected) {
 		if (rtdeThreadHandle) {
-			URTDE_Thread::DisconnectRTDE();
+			rtdeThread->DisconnectRTDE();
 			rtdeThreadHandle->Kill(true);
 			rtdeThreadHandle = nullptr;
 			isConnected = false;
